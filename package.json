@@ -1,0 +1,19 @@
+{
+  "name": "cacheprobe-cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Probe HTTP cache headers for a list of URLs.",
+  "type": "module",
+  "author": "sbhub-x4YEt",
+  "license": "MIT",
+  "bin": {
+    "cacheprobe": "./src/cli.ts"
+  },
+  "scripts": {
+    "start": "node --experimental-strip-types src/cli.ts",
+    "test": "node --test --experimental-strip-types test/"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
