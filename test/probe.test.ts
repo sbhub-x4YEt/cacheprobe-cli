@@ -3,8 +3,8 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
 
-import { parseCacheControl, parseValidators, pickVerdict } from "../src/probe.ts";
-import { probeUrl, readUrlList } from "../src/runner.ts";
+import { ageFromHeader, parseCacheControl, parseValidators, pickVerdict } from "../src/probe.ts";
+import { probeAll, probeUrl, readUrlList } from "../src/runner.ts";
 import { formatRow, parseArgs } from "../src/cli.ts";
 
 test("parseCacheControl keeps flags and numbers", () => {
@@ -43,6 +43,14 @@ test("pickVerdict puts no-store first", () => {
   assert.equal(pickVerdict(parseCacheControl("max-age=600"), -5, true), "revalidate");
   assert.equal(pickVerdict(parseCacheControl("max-age=600"), 0, true), "revalidate");
   assert.equal(pickVerdict(parseCacheControl(null), null, false), "unknown");
+});
+
+test("ageFromHeader ignores junk", () => {
+  assert.equal(ageFromHeader("120"), 120);
+  assert.equal(ageFromHeader("0"), 0);
+  assert.equal(ageFromHeader("-3"), null);
+  assert.equal(ageFromHeader("soon"), null);
+  assert.equal(ageFromHeader(null), null);
 });
 
 test("readUrlList skips blanks and comments", () => {
@@ -98,6 +106,25 @@ test("probeUrl reads cache headers from a live server", async () => {
     assert.equal(result.etag, '"abc123"');
     assert.equal(result.verdict, "fresh");
     assert.equal(result.error, null);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test("probeAll keeps input order", async () => {
+  const server = createServer((request, response) => {
+    const path = request.url ?? "/";
+    response.setHeader("cache-control", path === "/slow" ? "max-age=10" : "max-age=20");
+    response.end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address() as AddressInfo;
+  try {
+    const base = `http://127.0.0.1:${address.port}`;
+    const results = await probeAll([`${base}/slow`, `${base}/fast`], { concurrency: 2 });
+    assert.equal(results.length, 2);
+    assert.equal(results[0].maxAge, 10);
+    assert.equal(results[1].maxAge, 20);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
